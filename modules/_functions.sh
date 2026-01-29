@@ -226,18 +226,18 @@ load_system_config() {
 
     if [[ ! -f "$config" ]]; then
         error "system.conf not found. Did preflight run?"
-        error "Try: $script_dir/scripts/01-preflight.sh"
-        exit 1
+        error "Try: $script_dir/modules/preflight.sh"
+        return 1
     fi
 
     # shellcheck source=/dev/null
     source "$config"
 
     # Validate required variables
-    [[ -z "$MACOS_VERSION" ]] && { error "MACOS_VERSION not set in config"; exit 1; }
-    [[ -z "$ARCH" ]] && { error "ARCH not set in config"; exit 1; }
-    [[ -z "$HOMEBREW_PREFIX" ]] && { error "HOMEBREW_PREFIX not set in config"; exit 1; }
-    [[ -z "$ICLOUD_DIR" ]] && { error "ICLOUD_DIR not set in config"; exit 1; }
+    [[ -z "${MACOS_VERSION:-}" ]] && { error "MACOS_VERSION not set in config"; return 1; }
+    [[ -z "${ARCH:-}" ]] && { error "ARCH not set in config"; return 1; }
+    [[ -z "${HOMEBREW_PREFIX:-}" ]] && { error "HOMEBREW_PREFIX not set in config"; return 1; }
+    [[ -z "${ICLOUD_DIR:-}" ]] && { error "ICLOUD_DIR not set in config"; return 1; }
 
     return 0
 }

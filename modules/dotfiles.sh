@@ -1,31 +1,19 @@
 #!/bin/bash
-# 05-dotfiles.sh - Clone and install dotfiles
-set -euo pipefail
+# dotfiles.sh - Clone and install dotfiles
+# Can be sourced from setup or run standalone
 
-# Source helper functions and config
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-source "$SCRIPT_DIR/modules/_functions.sh"
-
-# Load system configuration
-load_system_config
-
-# Error handling
-cleanup() {
-    local exit_code=$?
-    if [[ $exit_code -ne 0 ]]; then
-        error "Dotfiles setup failed"
-        warning "Your shell configuration may be incomplete"
-        info "Try cloning manually: git clone git@github.com:robluk/dotfiles.git"
-    fi
-}
-
-trap cleanup EXIT
-trap 'error "Error on line $LINENO. Exit code: $?"' ERR
+# Guard: only set up environment when running standalone (not sourced from setup)
+if [[ -z "${SCRIPT_DIR:-}" ]]; then
+    set -euo pipefail
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+    source "$SCRIPT_DIR/modules/_functions.sh"
+    load_system_config
+fi
 
 # Pre-flight checks
 if ! command -v git &>/dev/null; then
     error "git is not installed. Cannot clone dotfiles."
-    exit 1
+    return 1 2>/dev/null || exit 1
 fi
 
 echo ""
@@ -115,7 +103,9 @@ else
 
     # Check SSH connectivity to GitHub before attempting SSH clone
     USE_SSH=false
-    if verify_ssh_agent; then
+    SSH_CHECK=0
+    verify_ssh_agent || SSH_CHECK=$?
+    if [[ $SSH_CHECK -eq 0 ]]; then
         # Test actual SSH connectivity to GitHub
         step "Testing SSH access to GitHub..."
         if ssh -T git@github.com -o BatchMode=yes -o ConnectTimeout=5 2>&1 | grep -q "successfully authenticated"; then
@@ -147,7 +137,7 @@ else
                 success "Dotfiles cloned via HTTPS"
             else
                 error "Failed to clone dotfiles"
-                exit 1
+                return 1 2>/dev/null || exit 1
             fi
         fi
     else
@@ -155,7 +145,7 @@ else
             success "Dotfiles cloned via HTTPS"
         else
             error "Failed to clone dotfiles"
-            exit 1
+            return 1 2>/dev/null || exit 1
         fi
     fi
 fi
@@ -178,7 +168,7 @@ else
         success "Oh My Zsh installed"
     else
         error "Failed to install Oh My Zsh"
-        exit 1
+        return 1 2>/dev/null || exit 1
     fi
 fi
 
@@ -194,7 +184,7 @@ else
     else
         error "Failed to install Powerlevel10k"
         error "ZSH theme may not work correctly"
-        exit 1
+        return 1 2>/dev/null || exit 1
     fi
 fi
 
@@ -212,7 +202,7 @@ FAILED_PLUGINS=()
 
 for plugin in "${plugins[@]}"; do
     if app_in_brew "$plugin"; then
-        info "✓ $plugin already installed"
+        info "$plugin already installed"
     else
         step "Installing $plugin..."
         if brew install "$plugin"; then
@@ -241,7 +231,7 @@ title "Installing dotfiles"
 # Change to dotfiles directory with error handling
 if ! cd "$DOTFILES_DIR" 2>/dev/null; then
     error "Cannot access dotfiles directory: $DOTFILES_DIR"
-    exit 1
+    return 1 2>/dev/null || exit 1
 fi
 
 # Verify install.sh exists before attempting to execute
@@ -249,13 +239,13 @@ if [[ ! -f "install.sh" ]]; then
     error "install.sh not found in $DOTFILES_DIR"
     error "Repository may be incomplete or corrupted"
     info "Try removing $DOTFILES_DIR and running script again"
-    exit 1
+    return 1 2>/dev/null || exit 1
 fi
 
 # Make install script executable
 if ! chmod +x install.sh 2>/dev/null; then
     error "Cannot make install.sh executable (permission denied)"
-    exit 1
+    return 1 2>/dev/null || exit 1
 fi
 
 # Fix the hardcoded path in .zshrc before running
@@ -277,19 +267,19 @@ if [[ -f "$DOTFILES_DIR/zsh/.zshrc" ]]; then
             mv "$DOTFILES_DIR/zsh/.zshrc.bak" "$DOTFILES_DIR/zsh/.zshrc"
             warning "Restored original .zshrc"
         fi
-        exit 1
+        return 1 2>/dev/null || exit 1
     fi
 fi
 
 # Verify install.sh is readable and executable
 if [[ ! -r "install.sh" ]]; then
     error "install.sh is not readable (permission denied)"
-    exit 1
+    return 1 2>/dev/null || exit 1
 fi
 
 if [[ ! -x "install.sh" ]]; then
     error "install.sh is not executable after chmod"
-    exit 1
+    return 1 2>/dev/null || exit 1
 fi
 
 # Run installation
@@ -300,7 +290,7 @@ else
     INSTALL_EXIT=$?
     error "install.sh failed with exit code: $INSTALL_EXIT"
     info "Check the output above for specific errors"
-    exit 1
+    return 1 2>/dev/null || exit 1
 fi
 
 # Comprehensive installation verification
@@ -335,7 +325,7 @@ if [[ "$VERIFICATION_FAILED" == "true" ]]; then
     info "Expected files:"
     info "  • $HOME/.zshrc (shell configuration)"
     info "  • $HOME/.zshenv (environment variables)"
-    exit 1
+    return 1 2>/dev/null || exit 1
 else
     success "Dotfiles installed successfully!"
     info "Verified: $HOME/.zshrc and $HOME/.zshenv"
@@ -359,7 +349,7 @@ if [[ "$SHELL" != */zsh ]]; then
                 else
                     error "Failed to add ZSH to /etc/shells"
                     info "Run manually: sudo sh -c 'echo $ZSH_PATH >> /etc/shells'"
-                    exit 1
+                    return 1 2>/dev/null || exit 1
                 fi
             fi
 
@@ -370,12 +360,12 @@ if [[ "$SHELL" != */zsh ]]; then
             else
                 error "Failed to change default shell"
                 info "Try manually: chsh -s $ZSH_PATH"
-                exit 1
+                return 1 2>/dev/null || exit 1
             fi
         else
             error "ZSH not found"
             info "Install ZSH first: brew install zsh"
-            exit 1
+            return 1 2>/dev/null || exit 1
         fi
     fi
 else

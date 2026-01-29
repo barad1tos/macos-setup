@@ -1,27 +1,14 @@
 #!/bin/bash
-# 02-xcode.sh - Installing Xcode Command Line Tools
-set -euo pipefail
+# xcode.sh - Installing Xcode Command Line Tools
+# Can be sourced from setup or run standalone
 
-# Source helper functions
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-source "$SCRIPT_DIR/modules/_functions.sh"
-
-# Load system configuration
-load_system_config
-
-# Error handling
-cleanup() {
-    local exit_code=$?
-    # Clean up temporary files
-    rm -f /tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress 2>/dev/null || true
-    if [[ $exit_code -ne 0 ]]; then
-        error "Xcode installation failed. Please try running manually:"
-        error "xcode-select --install"
-    fi
-}
-
-trap cleanup EXIT
-trap 'error "Error on line $LINENO. Exit code: $?"' ERR
+# Guard: only set up environment when running standalone (not sourced from setup)
+if [[ -z "${SCRIPT_DIR:-}" ]]; then
+    set -euo pipefail
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+    source "$SCRIPT_DIR/modules/_functions.sh"
+    load_system_config
+fi
 
 echo ""
 echo "════════════════════════════════════════════════════════════════"
@@ -60,7 +47,7 @@ else
             success "Xcode Command Line Tools installed successfully!"
         else
             error "Error installing Xcode Command Line Tools"
-            exit 1
+            return 1 2>/dev/null || exit 1
         fi
     else
         # Alternative method
@@ -71,11 +58,13 @@ else
         warning "Press Enter when installation is complete..."
         read -r
 
+        rm -f /tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress
+
         if xcode-select -p &>/dev/null; then
             success "Xcode Command Line Tools installed successfully!"
         else
             error "Error installing Xcode Command Line Tools"
-            exit 1
+            return 1 2>/dev/null || exit 1
         fi
     fi
 fi

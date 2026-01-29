@@ -1,25 +1,13 @@
 #!/bin/bash
-# 00-cleanup-state.sh - Clean up previous setup state for fresh start
-set -euo pipefail
+# cleanup-state.sh - Clean up previous setup state for fresh start
+# Can be sourced from setup or run standalone
 
-# Get script directory
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-CYAN='\033[0;36m'
-BOLD='\033[1m'
-NC='\033[0m'
-
-# Helper functions
-info() { echo -e "${BLUE}[INFO]${NC} $1"; }
-success() { echo -e "${GREEN}[✓]${NC} $1"; }
-warning() { echo -e "${YELLOW}[⚠]${NC} $1"; }
-error() { echo -e "${RED}[✗]${NC} $1" >&2; }
-step() { echo -e "${CYAN}[→]${NC} $1"; }
+# Guard: only set up environment when running standalone (not sourced from setup)
+if [[ -z "${SCRIPT_DIR:-}" ]]; then
+    set -euo pipefail
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+    source "$SCRIPT_DIR/modules/_functions.sh"
+fi
 
 echo ""
 echo -e "${CYAN}════════════════════════════════════════════════════════════════${NC}"
@@ -45,11 +33,11 @@ if [[ -t 0 ]]; then
     echo
     if [[ ! $REPLY =~ ^[Yy]$ ]]; then
         info "Cleanup cancelled"
-        exit 0
+        return 0 2>/dev/null || exit 0
     fi
 else
     info "Non-interactive shell detected. Cleanup cancelled."
-    exit 0
+    return 0 2>/dev/null || exit 0
 fi
 
 echo ""
@@ -102,6 +90,4 @@ echo ""
 echo -e "${GREEN}════════════════════════════════════════════════════════════════${NC}"
 success "Cleanup complete! Ready for fresh setup."
 echo -e "${GREEN}════════════════════════════════════════════════════════════════${NC}"
-echo ""
-info "You can now run: ./fresh-new.sh"
 echo ""

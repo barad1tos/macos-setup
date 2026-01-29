@@ -1,13 +1,14 @@
 #!/bin/bash
-# 07-mackup.sh - Configure Mackup for syncing settings
-set -euo pipefail
+# mackup.sh - Configure Mackup for syncing settings
+# Can be sourced from setup or run standalone
 
-# Source helper functions
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-source "$SCRIPT_DIR/modules/_functions.sh"
-
-# Load system configuration
-load_system_config
+# Guard: only set up environment when running standalone (not sourced from setup)
+if [[ -z "${SCRIPT_DIR:-}" ]]; then
+    set -euo pipefail
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+    source "$SCRIPT_DIR/modules/_functions.sh"
+    load_system_config
+fi
 
 echo ""
 echo "════════════════════════════════════════════════════════════════"
@@ -24,7 +25,7 @@ if ! command_exists mackup; then
     if ! command_exists brew; then
         warning "Homebrew is not installed."
         echo "Please install Homebrew first: https://brew.sh/"
-        exit 1
+        return 1 2>/dev/null || exit 1
     fi
 
     brew install mackup

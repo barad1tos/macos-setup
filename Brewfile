@@ -3,14 +3,6 @@
 # Updated: 2025-01-XX with all currently installed packages
 
 # ════════════════════════════════════════════════════════════════
-# TAPS
-# ════════════════════════════════════════════════════════════════
-tap "homebrew/bundle"
-tap "homebrew/services"
-tap "homebrew/cask-fonts"
-tap "homebrew/cask-versions"
-
-# ════════════════════════════════════════════════════════════════
 # CLI TOOLS & FORMULAS
 # ════════════════════════════════════════════════════════════════
 

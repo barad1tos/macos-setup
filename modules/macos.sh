@@ -1,13 +1,14 @@
 #!/bin/bash
-# 06-macos.sh - Configure macOS system preferences
-set -euo pipefail
+# macos.sh - Configure macOS system preferences
+# Can be sourced from setup or run standalone
 
-# Source helper functions
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-source "$SCRIPT_DIR/modules/_functions.sh"
-
-# Load system configuration
-load_system_config
+# Guard: only set up environment when running standalone (not sourced from setup)
+if [[ -z "${SCRIPT_DIR:-}" ]]; then
+    set -euo pipefail
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+    source "$SCRIPT_DIR/modules/_functions.sh"
+    load_system_config
+fi
 
 echo ""
 echo "════════════════════════════════════════════════════════════════"
@@ -15,24 +16,16 @@ echo "                    macOS System Preferences                    "
 echo "════════════════════════════════════════════════════════════════"
 echo ""
 
-# Close System Preferences to prevent overriding
+# Close System Settings to prevent overriding (Ventura+ renamed from System Preferences)
+osascript -e 'tell application "System Settings" to quit' 2>/dev/null || true
 osascript -e 'tell application "System Preferences" to quit' 2>/dev/null || true
 
 # Ask for administrator password
 sudo -v
 
 # Keep sudo alive and save PID for cleanup
-while true; do sudo -n true; sleep 60; kill -0 "$$" || exit; done 2>/dev/null &
-SUDO_LOOP_PID=$!
-# Cleanup function to kill sudo keep-alive loop (trap registered immediately)
-cleanup() {
-    local exit_code=$?
-    if [[ -n "${SUDO_LOOP_PID:-}" ]]; then
-        kill "$SUDO_LOOP_PID" 2>/dev/null || true
-    fi
-    exit "$exit_code"
-}
-trap cleanup EXIT INT TERM
+while true; do sudo -n true; sleep 60; kill -0 "$$" || break; done 2>/dev/null &
+MACOS_SUDO_LOOP_PID=$!
 
 # ════════════════════════════════════════════════════════════════
 # CONFIGURATION VARIABLES
@@ -420,6 +413,11 @@ fi
 # KILL AFFECTED APPLICATIONS
 # ════════════════════════════════════════════════════════════════
 title "Restart affected applications"
+
+# Kill sudo keepalive loop started by this module
+if [[ -n "${MACOS_SUDO_LOOP_PID:-}" ]]; then
+    kill "$MACOS_SUDO_LOOP_PID" 2>/dev/null || true
+fi
 
 for app in \
     "Activity Monitor" \

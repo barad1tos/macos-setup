@@ -1,26 +1,14 @@
 #!/bin/bash
-# 04-1password.sh - Install and configure 1Password with SSH
-set -euo pipefail
+# 1password.sh - Install and configure 1Password with SSH
+# Can be sourced from setup or run standalone
 
-# Source helper functions
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-source "$SCRIPT_DIR/modules/_functions.sh"
-
-# Load system configuration
-load_system_config
-
-# Error handling
-cleanup() {
-    local exit_code=$?
-    if [[ $exit_code -ne 0 ]]; then
-        error "1Password setup failed"
-        warning "SSH may not work correctly without 1Password SSH agent"
-        info "You can configure it manually later in 1Password settings"
-    fi
-}
-
-trap cleanup EXIT
-trap 'error "Error on line $LINENO. Exit code: $?"' ERR
+# Guard: only set up environment when running standalone (not sourced from setup)
+if [[ -z "${SCRIPT_DIR:-}" ]]; then
+    set -euo pipefail
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+    source "$SCRIPT_DIR/modules/_functions.sh"
+    load_system_config
+fi
 
 echo ""
 echo "════════════════════════════════════════════════════════════════"
@@ -95,11 +83,11 @@ else
             info "  • There are permission issues"
             echo ""
             error "Please start 1Password manually and run this script again"
-            exit 1
+            return 1 2>/dev/null || exit 1
         fi
     else
         error "1Password.app not found in /Applications"
-        exit 1
+        return 1 2>/dev/null || exit 1
     fi
 fi
 
@@ -194,15 +182,15 @@ read -r
 # ════════════════════════════════════════════════════════════════
 title "Testing SSH agent connection"
 
-# Test SSH agent and capture exit code properly
-verify_ssh_agent
-SSH_EXIT=$?
+# Capture exit code safely (set -e won't kill the script)
+SSH_EXIT=0
+verify_ssh_agent || SSH_EXIT=$?
 
 if [[ $SSH_EXIT -eq 0 ]]; then
     success "SSH agent is working!"
 
     # Count actual keys (exclude "no identities" message)
-    KEY_OUTPUT=$(ssh-add -l 2>/dev/null)
+    KEY_OUTPUT=$(ssh-add -l 2>/dev/null || true)
     if echo "$KEY_OUTPUT" | grep -q "no identities"; then
         KEY_COUNT=0
     else
@@ -297,14 +285,14 @@ success "1Password and SSH setup complete!"
 echo "════════════════════════════════════════════════════════════════"
 echo ""
 
-info "📝 Configuration summary:"
-info "  • 1Password: $(pgrep -x "1Password" > /dev/null && echo "Running ✓" || echo "Not running ✗")"
+info "Configuration summary:"
+info "  • 1Password: $(pgrep -x "1Password" > /dev/null && echo "Running" || echo "Not running")"
 info "  • SSH agent socket: $AGENT_SOCK"
 info "  • SSH config: $SSH_CONFIG"
-info "  • 1Password CLI: $(command_exists op && echo "Installed ✓" || echo "Not found ✗")"
+info "  • 1Password CLI: $(command_exists op && echo "Installed" || echo "Not found")"
 echo ""
 
-info "💡 Next steps:"
+info "Next steps:"
 info "  • Restart your terminal to apply SSH config changes"
 info "  • Test SSH: ssh -T git@github.com"
 info "  • Test op CLI: op account list"

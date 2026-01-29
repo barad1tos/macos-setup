@@ -1,35 +1,24 @@
 #!/bin/bash
-# 03-homebrew.sh - Installing Homebrew and packages
-set -euo pipefail
+# homebrew.sh - Installing Homebrew and packages
+# Can be sourced from setup or run standalone
 
-# Source helper functions and config
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-source "$SCRIPT_DIR/modules/_functions.sh"
-
-# Load system configuration
-load_system_config
-
-# Error handling
-cleanup() {
-    local exit_code=$?
-    if [[ $exit_code -ne 0 ]]; then
-        error "Homebrew setup failed"
-        error "Try manual installation: https://brew.sh"
-    fi
-}
-
-trap cleanup EXIT
-trap 'error "Error on line $LINENO. Exit code: $?"' ERR
+# Guard: only set up environment when running standalone (not sourced from setup)
+if [[ -z "${SCRIPT_DIR:-}" ]]; then
+    set -euo pipefail
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+    source "$SCRIPT_DIR/modules/_functions.sh"
+    load_system_config
+fi
 
 # Pre-flight checks
 if ! command -v curl &>/dev/null; then
     error "curl is not installed. Cannot download Homebrew."
-    exit 1
+    return 1 2>/dev/null || exit 1
 fi
 
 if ! check_internet; then
     error "No internet connection. Check your network settings."
-    exit 1
+    return 1 2>/dev/null || exit 1
 fi
 
 echo ""
@@ -83,34 +72,12 @@ else
         info "Version: $(brew --version | head -1)"
     else
         error "Error installing Homebrew"
-        exit 1
+        return 1 2>/dev/null || exit 1
     fi
 fi
 
 # ════════════════════════════════════════════════════════════════
-# STEP 2: Install Essential Taps
-# ════════════════════════════════════════════════════════════════
-title "Installing essential taps"
-
-taps=(
-    "homebrew/bundle"
-    "homebrew/services"
-    "homebrew/cask-fonts"
-    "homebrew/cask-versions"
-)
-
-for tap in "${taps[@]}"; do
-    if brew tap | grep -q "^$tap\$"; then
-        info "✓ Tap already added: $tap"
-    else
-        step "Adding tap: $tap"
-        brew tap "$tap"
-        success "Tap added: $tap"
-    fi
-done
-
-# ════════════════════════════════════════════════════════════════
-# STEP 3: Install mas (Mac App Store CLI)
+# STEP 2: Install mas (Mac App Store CLI)
 # ════════════════════════════════════════════════════════════════
 title "Installing Mac App Store CLI"
 
@@ -123,32 +90,14 @@ else
     info "Version: $(mas version)"
 fi
 
-# Check if signed in to App Store
-if ! mas account &>/dev/null; then
-    warning "⚠️  You are not signed in to Mac App Store"
-    echo ""
-    info "Please follow these steps:"
-    info "1. Open App Store application"
-    info "2. Sign in to your Apple ID"
-    info "3. Wait for authentication to complete"
-    echo ""
-    info "Press Enter when ready to continue..."
-    read -r
-
-    # Check again after user action
-    if ! mas account &>/dev/null; then
-        error "Still not signed in to Mac App Store"
-        error "MAS apps installation will be skipped"
-        error "You can run script 06-apps.sh later to install MAS apps"
-    else
-        success "Signed in to Mac App Store: $(mas account)"
-    fi
-else
-    success "Signed in to Mac App Store: $(mas account)"
-fi
+# Note: 'mas account' is deprecated in newer versions of mas.
+# We skip the sign-in check and just inform the user.
+info "Make sure you are signed in to the Mac App Store before proceeding"
+info "Open App Store app and sign in if needed"
+echo ""
 
 # ════════════════════════════════════════════════════════════════
-# STEP 4: Install Packages via Brewfile
+# STEP 3: Install Packages via Brewfile
 # ════════════════════════════════════════════════════════════════
 title "Installing packages from Brewfile"
 
@@ -156,7 +105,7 @@ BREWFILE="$SCRIPT_DIR/Brewfile"
 
 if [[ ! -f "$BREWFILE" ]]; then
     error "Brewfile not found at: $BREWFILE"
-    exit 1
+    return 1 2>/dev/null || exit 1
 fi
 
 info "Using Brewfile: $BREWFILE"
@@ -168,7 +117,7 @@ brew_count=$(grep -c '^brew ' "$BREWFILE" || true)
 cask_count=$(grep -c '^cask ' "$BREWFILE" || true)
 mas_count=$(grep -c '^mas ' "$BREWFILE" || true)
 
-info "📦 Packages to install:"
+info "Packages to install:"
 info "   • Formulas: $brew_count"
 info "   • Casks: $cask_count"
 info "   • Mac App Store: $mas_count"
@@ -185,7 +134,7 @@ echo
 REPLY_LOWER=$(echo "${REPLY}" | tr '[:upper:]' '[:lower:]')
 if [[ "$REPLY_LOWER" == "n" ]]; then
     info "Installation cancelled"
-    exit 0
+    return 0 2>/dev/null || exit 0
 fi
 
 # Install packages using brew bundle
@@ -194,16 +143,16 @@ echo ""
 
 if brew bundle install --file="$BREWFILE" --verbose; then
     echo ""
-    success "✅ All packages installed successfully!"
+    success "All packages installed successfully!"
 else
     echo ""
-    warning "⚠️  Some packages failed to install"
+    warning "Some packages failed to install"
     info "Check the output above for details"
     info "You can run 'brew bundle install --file=$BREWFILE' manually later"
 fi
 
 # ════════════════════════════════════════════════════════════════
-# STEP 5: Cleanup
+# STEP 4: Cleanup
 # ════════════════════════════════════════════════════════════════
 title "Cleanup"
 
@@ -219,7 +168,7 @@ success "Homebrew setup completed!"
 echo "════════════════════════════════════════════════════════════════"
 echo ""
 
-info "📊 Installation Summary:"
+info "Installation Summary:"
 info "   • Homebrew: $(brew --version | head -1)"
 info "   • Formulas installed: $(brew list --formula | wc -l | tr -d ' ')"
 info "   • Casks installed: $(brew list --cask | wc -l | tr -d ' ')"
@@ -229,7 +178,7 @@ fi
 echo ""
 
 # ════════════════════════════════════════════════════════════════
-# STEP 6: Upgrade Package Managers
+# STEP 5: Upgrade Package Managers
 # ════════════════════════════════════════════════════════════════
 title "Upgrading package managers"
 
@@ -255,7 +204,7 @@ fi
 
 echo ""
 
-info "💡 Useful commands:"
+info "Useful commands:"
 info "   brew bundle dump          - Create Brewfile from installed packages"
 info "   brew bundle install       - Install from Brewfile"
 info "   brew bundle cleanup       - Uninstall packages not in Brewfile"

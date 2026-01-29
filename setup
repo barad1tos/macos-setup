@@ -3,8 +3,8 @@
 # Elegant, minimal macOS setup automation
 set -euo pipefail
 
-# Script directory
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Script directory (exported so all sourced modules see it)
+export SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Source shared functions
 source "$SCRIPT_DIR/modules/_functions.sh"
@@ -16,17 +16,17 @@ echo "                    macOS Setup Automation                      "
 echo "════════════════════════════════════════════════════════════════"
 echo ""
 
-# Execute setup modules in sequence
-"$SCRIPT_DIR/modules/cleanup-state.sh"
-"$SCRIPT_DIR/modules/preflight.sh"
-"$SCRIPT_DIR/modules/xcode.sh"
-"$SCRIPT_DIR/modules/homebrew.sh"
-"$SCRIPT_DIR/modules/1password.sh"
-"$SCRIPT_DIR/modules/dotfiles.sh"
-"$SCRIPT_DIR/modules/macos.sh"
-"$SCRIPT_DIR/modules/mackup.sh"
-"$SCRIPT_DIR/modules/verify.sh"
-"$SCRIPT_DIR/modules/cleanup.sh"
+# Source setup modules in sequence (same process — shares variables and functions)
+source "$SCRIPT_DIR/modules/cleanup-state.sh"
+source "$SCRIPT_DIR/modules/preflight.sh"
+source "$SCRIPT_DIR/modules/xcode.sh"
+source "$SCRIPT_DIR/modules/homebrew.sh"
+source "$SCRIPT_DIR/modules/1password.sh"
+source "$SCRIPT_DIR/modules/dotfiles.sh"
+source "$SCRIPT_DIR/modules/macos.sh"
+source "$SCRIPT_DIR/modules/mackup.sh"
+source "$SCRIPT_DIR/modules/verify.sh"
+source "$SCRIPT_DIR/modules/cleanup.sh"
 
 # Done
 echo ""

@@ -1,10 +1,17 @@
 #!/bin/bash
-# 98-verify.sh - Comprehensive verification of entire macOS setup
-set -euo pipefail
+# verify.sh - Comprehensive verification of entire macOS setup
+# Can be sourced from setup or run standalone
 
-# Source helper functions
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-source "$SCRIPT_DIR/modules/_functions.sh"
+# Guard: only set up environment when running standalone (not sourced from setup)
+if [[ -z "${SCRIPT_DIR:-}" ]]; then
+    set -euo pipefail
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+    source "$SCRIPT_DIR/modules/_functions.sh"
+    load_system_config
+    _VERIFY_STANDALONE=true
+else
+    _VERIFY_STANDALONE=false
+fi
 
 # Load system configuration (optional for verification)
 if [[ -f "$SCRIPT_DIR/config/system.conf" ]]; then
@@ -12,48 +19,43 @@ if [[ -f "$SCRIPT_DIR/config/system.conf" ]]; then
     source "$SCRIPT_DIR/config/system.conf"
 fi
 
-# Categories to verify (default: all)
-CATEGORIES=()
-LOG_FILE=""
-VERBOSE=false
+# Module-scoped settings (prefixed to avoid collision with parent)
+_VERIFY_CATEGORIES=()
+_VERIFY_LOG_FILE=""
+_VERIFY_VERBOSE=false
 
-# Parse CLI arguments
-parse_args() {
+# Parse CLI arguments (standalone mode only)
+_verify_parse_args() {
     while [[ $# -gt 0 ]]; do
         case $1 in
             --category|-c)
-                IFS=',' read -ra CATEGORIES <<< "$2"
+                IFS=',' read -ra _VERIFY_CATEGORIES <<< "$2"
                 shift 2
                 ;;
             --log|-l)
-                LOG_FILE="$2"
+                _VERIFY_LOG_FILE="$2"
                 shift 2
                 ;;
             --verbose|-v)
-                VERBOSE=true
+                _VERIFY_VERBOSE=true
                 shift
                 ;;
             --help|-h)
-                show_usage
-                exit 0
+                _verify_show_usage
+                return 0 2>/dev/null || exit 0
                 ;;
             *)
                 error "Unknown option: $1"
-                show_usage
-                exit 1
+                _verify_show_usage
+                return 1 2>/dev/null || exit 1
                 ;;
         esac
     done
-
-    # Default: all categories
-    if [[ ${#CATEGORIES[@]} -eq 0 ]]; then
-        CATEGORIES=("core" "packages" "security" "dev" "prefs" "mackup" "state")
-    fi
 }
 
-show_usage() {
-    cat << EOF
-Usage: $(basename "$0") [OPTIONS]
+_verify_show_usage() {
+    cat << 'USAGE_EOF'
+Usage: verify.sh [OPTIONS]
 
 Comprehensive verification of macOS setup.
 
@@ -66,10 +68,10 @@ OPTIONS:
     -h, --help             Show this help message
 
 EXAMPLES:
-    $(basename "$0")                              # Verify everything
-    $(basename "$0") -c core,security             # Only core and security
-    $(basename "$0") -c dev -l verify.log         # Dev environment, save log
-    $(basename "$0") -c packages --verbose        # Packages with details
+    verify.sh                              # Verify everything
+    verify.sh -c core,security             # Only core and security
+    verify.sh -c dev -l verify.log         # Dev environment, save log
+    verify.sh -c packages --verbose        # Packages with details
 
 CATEGORIES:
     core      - Core System (macOS, disk, Xcode)
@@ -79,7 +81,7 @@ CATEGORIES:
     prefs     - System Preferences
     mackup    - App Settings Sync
     state     - System State (directories, processes)
-EOF
+USAGE_EOF
 }
 
 # ════════════════════════════════════════════════════════════════
@@ -113,7 +115,7 @@ verify_core_system() {
         local xcode_path
         xcode_path=$(xcode-select -p 2>/dev/null)
         if [[ -n "$xcode_path" ]] && [[ -d "$xcode_path" ]]; then
-            [[ $VERBOSE == true ]] && info "   • Path: $xcode_path"
+            [[ $_VERIFY_VERBOSE == true ]] && info "   • Path: $xcode_path"
             # Verify critical tools exist
             if [[ -x "$xcode_path/usr/bin/git" ]] || [[ -x "$xcode_path/usr/bin/clang" ]]; then
                 verify_pass "Xcode Command Line Tools properly installed"
@@ -138,10 +140,10 @@ verify_package_management() {
     if verify_command brew "Homebrew"; then
         local brew_version
         brew_version=$(brew --version | head -1)
-        [[ $VERBOSE == true ]] && info "   • $brew_version"
+        [[ $_VERIFY_VERBOSE == true ]] && info "   • $brew_version"
 
-        # Brewfile packages check
-        local brewfile="$SCRIPT_DIR/config/Brewfile"
+        # Brewfile packages check (Brewfile is at repo root)
+        local brewfile="$SCRIPT_DIR/Brewfile"
         if [[ -f "$brewfile" ]]; then
             step "Checking Brewfile packages..."
             if brew bundle check --file="$brewfile" >/dev/null 2>&1; then
@@ -160,7 +162,7 @@ verify_package_management() {
         fi
 
         # Package counts
-        if [[ $VERBOSE == true ]]; then
+        if [[ $_VERIFY_VERBOSE == true ]]; then
             local formula_count cask_count
             formula_count=$(brew list --formula 2>/dev/null | wc -l | tr -d ' ')
             cask_count=$(brew list --cask 2>/dev/null | wc -l | tr -d ' ')
@@ -169,19 +171,13 @@ verify_package_management() {
         fi
     fi
 
-    # Mac App Store
+    # Mac App Store — `mas account` is deprecated and removed in modern versions
     if command_exists mas; then
-        if mas account &>/dev/null; then
-            local mas_account
-            mas_account=$(mas account)
-            verify_pass "Mac App Store: signed in as $mas_account"
-            if [[ $VERBOSE == true ]]; then
-                local mas_count
-                mas_count=$(mas list 2>/dev/null | wc -l | tr -d ' ')
-                info "   • MAS apps installed: $mas_count"
-            fi
-        else
-            verify_warn "Mac App Store: not signed in"
+        verify_pass "mas (Mac App Store CLI) installed"
+        if [[ $_VERIFY_VERBOSE == true ]]; then
+            local mas_count
+            mas_count=$(mas list 2>/dev/null | wc -l | tr -d ' ')
+            info "   • MAS apps installed: $mas_count"
         fi
     else
         verify_warn "mas (Mac App Store CLI) not installed"
@@ -199,8 +195,10 @@ verify_security() {
     # 1Password
     verify_process "1Password" "1Password app"
 
-    # SSH agent
-    if verify_ssh_agent 2>/dev/null; then
+    # SSH agent (safe exit code capture for set -e)
+    local _ssh_status=0
+    verify_ssh_agent 2>/dev/null || _ssh_status=$?
+    if [[ $_ssh_status -eq 0 ]]; then
         local key_output key_count
         key_output=$(ssh-add -l 2>/dev/null || echo "")
         if echo "$key_output" | grep -q "no identities"; then
@@ -285,9 +283,9 @@ verify_development() {
     local plugins=("zsh-autosuggestions" "zsh-syntax-highlighting" "zsh-history-substring-search" "fzf")
     for plugin in "${plugins[@]}"; do
         if app_in_brew "$plugin"; then
-            [[ $VERBOSE == true ]] && info "   ✓ $plugin installed"
+            [[ $_VERIFY_VERBOSE == true ]] && info "   • $plugin installed"
         else
-            [[ $VERBOSE == true ]] && info "   ✗ $plugin missing"
+            [[ $_VERIFY_VERBOSE == true ]] && info "   • $plugin missing"
             plugins_missing=$((plugins_missing + 1))
         fi
     done
@@ -317,11 +315,11 @@ verify_system_preferences() {
     fi
 
     # Sample defaults check (Finder shows hidden files)
-    if [[ $VERBOSE == true ]]; then
+    if [[ $_VERIFY_VERBOSE == true ]]; then
         local show_hidden
         show_hidden=$(defaults read com.apple.finder AppleShowAllFiles 2>/dev/null || echo "false")
         if [[ "$show_hidden" == "true" ]] || [[ "$show_hidden" == "1" ]]; then
-            info "   • Finder: shows hidden files ✓"
+            info "   • Finder: shows hidden files"
         else
             info "   • Finder: hidden files not shown"
         fi
@@ -349,13 +347,13 @@ verify_mackup() {
     verify_command mackup "Mackup"
 
     # Custom configs
-    if [[ $VERBOSE == true ]]; then
+    if [[ $_VERIFY_VERBOSE == true ]]; then
         local custom_configs=("reeder.cfg" "warp.cfg" "zed.cfg")
         for config in "${custom_configs[@]}"; do
             if [[ -f "$HOME/.mackup/$config" ]]; then
-                info "   ✓ Custom config: $config"
+                info "   • Custom config: $config"
             else
-                info "   ✗ Missing config: $config"
+                info "   • Missing config: $config"
             fi
         done
     fi
@@ -374,9 +372,9 @@ verify_system_state() {
     local missing_dirs=0
     for dir in "${workspace_dirs[@]}"; do
         if [[ -d "$dir" ]]; then
-            [[ $VERBOSE == true ]] && info "   ✓ $dir exists"
+            [[ $_VERIFY_VERBOSE == true ]] && info "   • $dir exists"
         else
-            [[ $VERBOSE == true ]] && info "   ✗ $dir missing"
+            [[ $_VERIFY_VERBOSE == true ]] && info "   • $dir missing"
             missing_dirs=$((missing_dirs + 1))
         fi
     done
@@ -403,11 +401,11 @@ verify_system_state() {
 # ════════════════════════════════════════════════════════════════
 # Save results to log file
 # ════════════════════════════════════════════════════════════════
-save_to_log() {
-    if [[ -n "$LOG_FILE" ]]; then
+_verify_save_to_log() {
+    if [[ -n "$_VERIFY_LOG_FILE" ]]; then
         # Create logs directory if needed
         local log_dir
-        log_dir=$(dirname "$LOG_FILE")
+        log_dir=$(dirname "$_VERIFY_LOG_FILE")
         mkdir -p "$log_dir"
 
         {
@@ -415,13 +413,13 @@ save_to_log() {
             echo "macOS Setup Verification - $(date '+%Y-%m-%d %H:%M:%S')"
             echo "════════════════════════════════════════════════════════════════"
             echo ""
-            echo "Categories verified: ${CATEGORIES[*]}"
+            echo "Categories verified: ${_VERIFY_CATEGORIES[*]}"
             echo ""
             echo "Results:"
             echo "  • Total checks: $VERIFY_TOTAL"
-            echo "  • Passed: $VERIFY_PASSED ✅"
-            echo "  • Warnings: $VERIFY_WARNINGS ⚠️"
-            echo "  • Failed: $VERIFY_FAILED ❌"
+            echo "  • Passed: $VERIFY_PASSED"
+            echo "  • Warnings: $VERIFY_WARNINGS"
+            echo "  • Failed: $VERIFY_FAILED"
             echo ""
 
             if [[ $VERIFY_TOTAL -gt 0 ]]; then
@@ -433,7 +431,7 @@ save_to_log() {
             if [[ $VERIFY_FAILED -gt 0 ]]; then
                 echo "Critical Issues:"
                 for err in "${VERIFY_ERRORS[@]}"; do
-                    echo "  ❌ $err"
+                    echo "  - $err"
                 done
                 echo ""
             fi
@@ -441,98 +439,87 @@ save_to_log() {
             if [[ $VERIFY_WARNINGS -gt 0 ]]; then
                 echo "Warnings:"
                 for warn in "${VERIFY_WARNS[@]}"; do
-                    echo "  ⚠️  $warn"
+                    echo "  - $warn"
                 done
                 echo ""
             fi
 
             echo "════════════════════════════════════════════════════════════════"
-        } > "$LOG_FILE"
+        } > "$_VERIFY_LOG_FILE"
 
-        success "Results saved to: $LOG_FILE"
+        success "Results saved to: $_VERIFY_LOG_FILE"
     fi
 }
 
 # ════════════════════════════════════════════════════════════════
-# Main execution
+# Execution
 # ════════════════════════════════════════════════════════════════
-main() {
-    parse_args "$@"
 
-    echo ""
-    echo "════════════════════════════════════════════════════════════════"
-    echo "          macOS Setup - Final Verification Check               "
-    echo "════════════════════════════════════════════════════════════════"
-    echo ""
+# Parse CLI args only when running standalone
+if [[ "$_VERIFY_STANDALONE" == "true" ]]; then
+    _verify_parse_args "$@"
+fi
 
-    info "Verifying categories: ${CATEGORIES[*]}"
-    [[ $VERBOSE == true ]] && info "Verbose mode: enabled"
-    [[ -n "$LOG_FILE" ]] && info "Log file: $LOG_FILE"
-    echo ""
+# Default: all categories
+if [[ ${#_VERIFY_CATEGORIES[@]} -eq 0 ]]; then
+    _VERIFY_CATEGORIES=("core" "packages" "security" "dev" "prefs" "mackup" "state")
+fi
 
-    # Reset counters
-    reset_verify_counters
+echo ""
+echo "════════════════════════════════════════════════════════════════"
+echo "          macOS Setup - Final Verification Check               "
+echo "════════════════════════════════════════════════════════════════"
+echo ""
 
-    # Run selected categories
-    for category in "${CATEGORIES[@]}"; do
-        case $category in
-            core)
-                verify_core_system
-                ;;
-            packages)
-                verify_package_management
-                ;;
-            security)
-                verify_security
-                ;;
-            dev)
-                verify_development
-                ;;
-            prefs)
-                verify_system_preferences
-                ;;
-            mackup)
-                verify_mackup
-                ;;
-            state)
-                verify_system_state
-                ;;
-            *)
-                error "Unknown category: $category"
-                ;;
-        esac
-    done
+info "Verifying categories: ${_VERIFY_CATEGORIES[*]}"
+[[ $_VERIFY_VERBOSE == true ]] && info "Verbose mode: enabled"
+[[ -n "$_VERIFY_LOG_FILE" ]] && info "Log file: $_VERIFY_LOG_FILE"
+echo ""
 
-    # Show summary
-    show_verify_summary
+# Reset counters
+reset_verify_counters
 
-    # Save to log if requested
-    save_to_log
+# Run selected categories
+for _verify_cat in "${_VERIFY_CATEGORIES[@]}"; do
+    case $_verify_cat in
+        core)      verify_core_system ;;
+        packages)  verify_package_management ;;
+        security)  verify_security ;;
+        dev)       verify_development ;;
+        prefs)     verify_system_preferences ;;
+        mackup)    verify_mackup ;;
+        state)     verify_system_state ;;
+        *)         error "Unknown category: $_verify_cat" ;;
+    esac
+done
 
-    # Suggested fixes
-    if [[ $VERIFY_FAILED -gt 0 ]]; then
-        info "💡 Recommended Actions:"
-        if [[ " ${VERIFY_ERRORS[*]} " =~ Homebrew ]]; then
-            echo "  • Run: scripts/03-homebrew.sh"
-        fi
-        if [[ " ${VERIFY_ERRORS[*]} " =~ Xcode ]]; then
-            echo "  • Run: scripts/02-xcode.sh"
-        fi
-        if [[ " ${VERIFY_ERRORS[*]} " =~ Dotfiles ]] || [[ " ${VERIFY_ERRORS[*]} " =~ \.zshrc ]]; then
-            echo "  • Run: scripts/05-dotfiles.sh"
-        fi
-        if [[ " ${VERIFY_ERRORS[*]} " =~ Mackup ]]; then
-            echo "  • Run: scripts/07-mackup.sh"
-        fi
-        echo ""
+# Show summary
+show_verify_summary
+
+# Save to log if requested
+_verify_save_to_log
+
+# Suggested fixes
+if [[ $VERIFY_FAILED -gt 0 ]]; then
+    info "Recommended Actions:"
+    if [[ " ${VERIFY_ERRORS[*]} " =~ Homebrew ]]; then
+        echo "  • Run: modules/homebrew.sh"
     fi
-
-    # Exit with appropriate code
-    if [[ $VERIFY_FAILED -gt 0 ]]; then
-        exit 1
-    else
-        exit 0
+    if [[ " ${VERIFY_ERRORS[*]} " =~ Xcode ]]; then
+        echo "  • Run: modules/xcode.sh"
     fi
-}
+    if [[ " ${VERIFY_ERRORS[*]} " =~ Dotfiles ]] || [[ " ${VERIFY_ERRORS[*]} " =~ \.zshrc ]]; then
+        echo "  • Run: modules/dotfiles.sh"
+    fi
+    if [[ " ${VERIFY_ERRORS[*]} " =~ Mackup ]]; then
+        echo "  • Run: modules/mackup.sh"
+    fi
+    echo ""
+fi
 
-main "$@"
+# Return with appropriate code
+# When sourced from setup, verification failures are non-fatal (just report)
+# When standalone, signal failure via exit code
+if [[ $VERIFY_FAILED -gt 0 ]] && [[ "$_VERIFY_STANDALONE" == "true" ]]; then
+    return 1 2>/dev/null || exit 1
+fi
