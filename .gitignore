@@ -8,7 +8,7 @@
 .setup_session
 
 # Local configuration
-config/system.conf
+.system.conf
 my-config.yaml
 
 # IDE

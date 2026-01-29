@@ -119,12 +119,12 @@ title "Creating workspace directories"
 # Load system config if available
 # Basic validation: check ownership and permissions for local Mac setup tool
 # Full content validation would be overkill for user-controlled config in same repo
-if [[ -f "$SCRIPT_DIR/config/system.conf" ]]; then
+if [[ -f "$SCRIPT_DIR/.system.conf" ]]; then
     local_config_owner=""
-    local_config_owner=$(stat -f "%Su" "$SCRIPT_DIR/config/system.conf" 2>/dev/null || echo "$USER")
+    local_config_owner=$(stat -f "%Su" "$SCRIPT_DIR/.system.conf" 2>/dev/null || echo "$USER")
     if [[ "$local_config_owner" == "$USER" ]]; then
         # shellcheck source=/dev/null
-        source "$SCRIPT_DIR/config/system.conf"
+        source "$SCRIPT_DIR/.system.conf"
     else
         warning "Skipping system.conf: file not owned by current user ($local_config_owner != $USER)"
     fi

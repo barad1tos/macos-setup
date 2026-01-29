@@ -54,9 +54,9 @@ if [[ -f "$SCRIPT_DIR/.setup_session" ]]; then
     success "Removed: .setup_session"
 fi
 
-if [[ -f "$SCRIPT_DIR/config/system.conf" ]]; then
-    rm -f "$SCRIPT_DIR/config/system.conf"
-    success "Removed: config/system.conf"
+if [[ -f "$SCRIPT_DIR/.system.conf" ]]; then
+    rm -f "$SCRIPT_DIR/.system.conf"
+    success "Removed: .system.conf"
 fi
 
 # Kill any hanging sudo keepalive processes

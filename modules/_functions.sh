@@ -114,21 +114,6 @@ is_apple_silicon() {
     [[ $(uname -m) == "arm64" ]]
 }
 
-# Progress bar
-progress_bar() {
-    local duration=$1
-    local increment=$((duration / 50))
-    local elapsed=0
-
-    echo -n "["
-    while [[ $elapsed -lt $duration ]]; do
-        echo -n "#"
-        sleep $increment
-        elapsed=$((elapsed + increment))
-    done
-    echo "]"
-}
-
 # Spinner
 spinner() {
     local pid=$!
@@ -222,7 +207,7 @@ check_internet() {
 # Load and validate system configuration
 load_system_config() {
     local script_dir="${SCRIPT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-    local config="$script_dir/config/system.conf"
+    local config="$script_dir/.system.conf"
 
     if [[ ! -f "$config" ]]; then
         error "system.conf not found. Did preflight run?"
@@ -569,7 +554,7 @@ generate_setup_report() {
 export -f info success warning error step title
 export -f command_exists confirm backup_file create_symlink
 export -f load_config check_macos get_macos_version is_apple_silicon
-export -f progress_bar spinner app_in_brew app_in_mas
+export -f spinner app_in_brew app_in_mas
 export -f detect_icloud_dir check_icloud_sync check_internet
 export -f load_system_config verify_command verify_app verify_ssh_agent
 export -f verify_pass verify_fail verify_warn verify_directory verify_file

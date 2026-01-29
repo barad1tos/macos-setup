@@ -14,9 +14,9 @@ else
 fi
 
 # Load system configuration (optional for verification)
-if [[ -f "$SCRIPT_DIR/config/system.conf" ]]; then
+if [[ -f "$SCRIPT_DIR/.system.conf" ]]; then
     # shellcheck source=/dev/null
-    source "$SCRIPT_DIR/config/system.conf"
+    source "$SCRIPT_DIR/.system.conf"
 fi
 
 # Module-scoped settings (prefixed to avoid collision with parent)
